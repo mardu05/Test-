@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mandelbrot Set Simulator</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0a0a0f;
+      color: #e0e0f0;
+      font-family: 'Consolas', 'Monaco', monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #canvas {
+      display: block;
+      cursor: crosshair;
+    }
+
+    #ui {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      width: 270px;
+      background: rgba(8, 8, 18, 0.88);
+      border: 1px solid rgba(100, 120, 255, 0.3);
+      border-radius: 10px;
+      padding: 14px;
+      backdrop-filter: blur(8px);
+      z-index: 10;
+    }
+
+    #ui h1 {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #8899ff;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      border-bottom: 1px solid rgba(100,120,255,0.2);
+      padding-bottom: 8px;
+    }
+
+    .section {
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-size: 10px;
+      color: #5566aa;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 6px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    label {
+      font-size: 11px;
+      color: #aabbdd;
+      min-width: 90px;
+    }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 110px;
+      height: 3px;
+      background: rgba(100,120,255,0.2);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #6677ff;
+      cursor: pointer;
+    }
+
+    .val {
+      font-size: 10px;
+      color: #6677ff;
+      min-width: 40px;
+      text-align: right;
+    }
+
+    select {
+      background: rgba(20,25,50,0.9);
+      border: 1px solid rgba(100,120,255,0.3);
+      color: #aabbdd;
+      font-size: 11px;
+      padding: 3px 6px;
+      border-radius: 4px;
+      outline: none;
+      cursor: pointer;
+      width: 160px;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: rgba(80,100,220,0.2);
+      border: 1px solid rgba(100,120,255,0.35);
+      color: #8899ff;
+      font-size: 10px;
+      padding: 5px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: all 0.15s;
+    }
+
+    button:hover {
+      background: rgba(100,130,255,0.35);
+      color: #ccddff;
+    }
+
+    button.active {
+      background: rgba(100,130,255,0.4);
+      border-color: #6688ff;
+      color: #ffffff;
+    }
+
+    #info {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      font-size: 10px;
+      color: #445577;
+      line-height: 1.7;
+      pointer-events: none;
+    }
+
+    #coords {
+      position: fixed;
+      bottom: 12px;
+      right: 12px;
+      font-size: 10px;
+      color: #445577;
+      text-align: right;
+      line-height: 1.7;
+      pointer-events: none;
+    }
+
+    #coords span { color: #6677aa; }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    input[type=checkbox] {
+      accent-color: #6677ff;
+      cursor: pointer;
+    }
+
+    .checkbox-row label {
+      cursor: pointer;
+      min-width: unset;
+      font-size: 11px;
+    }
+
+    #zoom-indicator {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      font-size: 11px;
+      color: #445577;
+      text-align: right;
+    }
+
+    #zoom-indicator span { color: #6677aa; font-size: 13px; }
+
+    .separator {
+      height: 1px;
+      background: rgba(100,120,255,0.12);
+      margin: 8px 0;
+    }
+
+    #progress {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      height: 2px;
+      background: linear-gradient(90deg, #4455ff, #8844ff, #ff44aa);
+      width: 0%;
+      transition: width 0.1s;
+      pointer-events: none;
+    }
+
+    #julia-overlay {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(8,8,18,0.85);
+      border: 1px solid rgba(255,100,150,0.3);
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 10px;
+      color: #ff8899;
+      pointer-events: none;
+      display: none;
+      letter-spacing: 1px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="ui">
+  <h1>&#x2227; Mandelbrot</h1>
+
+  <div class="section">
+    <div class="section-title">Rendering</div>
+    <div class="row">
+      <label>Iterationen</label>
+      <input type="range" id="maxIter" min="50" max="4000" step="50" value="256">
+      <span class="val" id="maxIterVal">256</span>
+    </div>
+    <div class="row">
+      <label>Oversample</label>
+      <input type="range" id="superSample" min="1" max="4" step="1" value="1">
+      <span class="val" id="superSampleVal">1x</span>
+    </div>
+  </div>
+
+  <div class="separator"></div>
+
+  <div class="section">
+    <div class="section-title">Farbpalette</div>
+    <div class="row">
+      <select id="colorScheme">
+        <option value="0">Ultra Fractal Classic</option>
+        <option value="1">Electric Blue</option>
+        <option value="2">Fire & Ice</option>
+        <option value="3">Psychedelic</option>
+        <option value="4">Gold Mine</option>
+        <option value="5">Neon Dark</option>
+        <option value="6">Monochrome</option>
+        <option value="7">Deep Ocean</option>
+        <option value="8">Sunset</option>
+        <option value="9">Forest</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>Farb-Offset</label>
+      <input type="range" id="colorOffset" min="0" max="1" step="0.005" value="0">
+      <span class="val" id="colorOffsetVal">0.00</span>
+    </div>
+    <div class="row">
+      <label>Farb-Zoom</label>
+      <input type="range" id="colorZoom" min="0.1" max="10" step="0.1" value="1">
+      <span class="val" id="colorZoomVal">1.0</span>
+    </div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="smoothColor" checked>
+      <label for="smoothColor">Smooth Coloring (Escape Time)</label>
+    </div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="orbitTrap">
+      <label for="orbitTrap">Orbit Trap Coloring</label>
+    </div>
+  </div>
+
+  <div class="separator"></div>
+
+  <div class="section">
+    <div class="section-title">Optionen</div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="juliaMode">
+      <label for="juliaMode">Julia Set (Maus = c-Wert)</label>
+    </div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="buddhabrot">
+      <label for="buddhabrot">Buddhabrot Modus</label>
+    </div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="showAxes">
+      <label for="showAxes">Achsen anzeigen</label>
+    </div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="showOrbit">
+      <label for="showOrbit">Orbit-Spur anzeigen</label>
+    </div>
+  </div>
+
+  <div class="separator"></div>
+
+  <div class="section">
+    <div class="section-title">Aktionen</div>
+    <div class="btn-group">
+      <button id="btnReset">Reset</button>
+      <button id="btnHome">Gesamt</button>
+      <button id="btnAnimate">Animieren</button>
+      <button id="btnSave">PNG speichern</button>
+    </div>
+  </div>
+
+  <div class="separator"></div>
+
+  <div class="section">
+    <div class="section-title">Interessante Punkte</div>
+    <div class="btn-group">
+      <button class="poi" data-x="-0.7435669" data-y="0.1314023" data-zoom="500000">Seahorse</button>
+      <button class="poi" data-x="-0.74529" data-y="0.11307" data-zoom="80000">Valley</button>
+      <button class="poi" data-x="-0.16" data-y="1.0405" data-zoom="8000">Elephant</button>
+      <button class="poi" data-x="0.2549870375" data-y="0.0005" data-zoom="120000">Spiral</button>
+      <button class="poi" data-x="-1.7681" data-y="0.00423" data-zoom="50000">Filaments</button>
+      <button class="poi" data-x="-0.1011" data-y="0.9563" data-zoom="10000">Lightning</button>
+    </div>
+  </div>
+</div>
+
+<div id="julia-overlay">JULIA SET — c bewegt sich mit der Maus</div>
+
+<div id="info">
+  Zoom: Scroll | Pan: Drag | Rechtsklick: Orbit anzeigen<br>
+  Doppelklick: Mittelpunkt setzen | Shift+Scroll: Farbverschiebung
+</div>
+
+<div id="coords">
+  Re: <span id="coordRe">-</span><br>
+  Im: <span id="coordIm">-</span><br>
+  Iterationen: <span id="coordIter">-</span>
+</div>
+
+<div id="zoom-indicator">
+  Zoom: <span id="zoomLevel">1x</span>
+</div>
+
+<div id="progress"></div>
+
+<script>
+// ─── WebGL Mandelbrot Renderer ───────────────────────────────────────────────
+
+const canvas = document.getElementById('canvas');
+const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
+if (!gl) { alert('WebGL nicht verfügbar!'); }
+
+// ─── Shader Sources ──────────────────────────────────────────────────────────
+
+const VS = `
+  attribute vec2 a_pos;
+  void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
+`;
+
+const FS = `
+  precision highp float;
+
+  uniform vec2  u_resolution;
+  uniform dvec2 u_center;      // not available in GLSL — use 2-component float trick
+  uniform vec2  u_centerHi;
+  uniform vec2  u_centerLo;
+  uniform float u_scale;
+  uniform int   u_maxIter;
+  uniform int   u_colorScheme;
+  uniform float u_colorOffset;
+  uniform float u_colorZoom;
+  uniform bool  u_smooth;
+  uniform bool  u_julia;
+  uniform vec2  u_juliaC;
+  uniform bool  u_orbitTrap;
+  uniform int   u_superSample;
+
+  // ─── Double-precision emulation via vec2 (Dekker split) ─────────────────
+  // We encode a double as hi + lo where |lo| <= 0.5 ulp(hi)
+  vec2 ds_set(float a) { return vec2(a, 0.0); }
+  vec2 ds_add(vec2 a, vec2 b) {
+    float s = a.x + b.x;
+    float e = b.x - (s - a.x);
+    return vec2(s, a.y + b.y + e);
+  }
+  vec2 ds_mul(vec2 a, vec2 b) {
+    float p = a.x * b.x;
+    float e = fma(a.x, b.x, -p);
+    return vec2(p, a.x * b.y + a.y * b.x + e);
+  }
+  float ds_float(vec2 a) { return a.x + a.y; }
+
+  // ─── Color palettes ──────────────────────────────────────────────────────
+  vec3 palette(float t, int scheme) {
+    t = fract(t * 0.1 + 0.0);
+    if (scheme == 0) { // Ultra Fractal Classic
+      vec3 c0 = vec3(0.0,   0.027, 0.392);
+      vec3 c1 = vec3(0.125, 0.42,  0.796);
+      vec3 c2 = vec3(0.929, 1.0,   1.0);
+      vec3 c3 = vec3(1.0,   0.667, 0.0);
+      vec3 c4 = vec3(0.0,   0.008, 0.0);
+      float s = t * 4.0;
+      int i = int(s);
+      float f = fract(s);
+      if (i == 0) return mix(c0, c1, f);
+      if (i == 1) return mix(c1, c2, f);
+      if (i == 2) return mix(c2, c3, f);
+      return mix(c3, c4, f);
+    }
+    if (scheme == 1) { // Electric Blue
+      return vec3(
+        0.5 + 0.5 * sin(t * 6.28318 * 1.0 + 0.0),
+        0.3 + 0.3 * sin(t * 6.28318 * 2.0 + 1.0),
+        0.8 + 0.2 * sin(t * 6.28318 * 3.0 + 2.0)
+      );
+    }
+    if (scheme == 2) { // Fire & Ice
+      if (t < 0.5) return mix(vec3(0.0,0.0,0.5), vec3(1.0,1.0,1.0), t*2.0);
+      return mix(vec3(1.0,1.0,1.0), vec3(1.0,0.2,0.0), (t-0.5)*2.0);
+    }
+    if (scheme == 3) { // Psychedelic
+      return vec3(
+        0.5 + 0.5 * sin(t * 6.28318 * 5.0),
+        0.5 + 0.5 * sin(t * 6.28318 * 7.0 + 2.094),
+        0.5 + 0.5 * sin(t * 6.28318 * 9.0 + 4.189)
+      );
+    }
+    if (scheme == 4) { // Gold Mine
+      return mix(vec3(0.05,0.02,0.0), vec3(1.0,0.85,0.2),
+        pow(sin(t * 3.14159) , 0.5));
+    }
+    if (scheme == 5) { // Neon Dark
+      float r = pow(max(0.0, sin(t * 6.28318 * 2.0)), 3.0);
+      float g = pow(max(0.0, sin(t * 6.28318 * 2.0 + 2.094)), 3.0);
+      float b = pow(max(0.0, sin(t * 6.28318 * 2.0 + 4.189)), 3.0);
+      return vec3(r, g, b);
+    }
+    if (scheme == 6) { // Monochrome
+      return vec3(pow(t, 0.5));
+    }
+    if (scheme == 7) { // Deep Ocean
+      return mix(vec3(0.0,0.0,0.1), vec3(0.0,0.8,1.0), sqrt(t));
+    }
+    if (scheme == 8) { // Sunset
+      vec3 a = vec3(1.0,0.1,0.05);
+      vec3 b = vec3(1.0,0.6,0.0);
+      vec3 c = vec3(0.3,0.0,0.4);
+      if (t < 0.5) return mix(c, b, t*2.0);
+      return mix(b, a, (t-0.5)*2.0);
+    }
+    // Forest
+    return mix(vec3(0.0,0.05,0.0), vec3(0.4,1.0,0.2), sqrt(t));
+  }
+
+  // ─── Orbit trap ──────────────────────────────────────────────────────────
+  float orbitTrapDist(float zx, float zy) {
+    // Cross trap
+    return min(abs(zx), abs(zy));
+  }
+
+  // ─── Main iterate ────────────────────────────────────────────────────────
+  vec4 mandelbrot(vec2 c, vec2 jc, bool julia) {
+    vec2 z = julia ? c : vec2(0.0);
+    vec2 param = julia ? jc : c;
+
+    float trap = 1e10;
+    int i = 0;
+    for (int n = 0; n < 4096; n++) {
+      if (n >= u_maxIter) break;
+      float zx2 = z.x * z.x;
+      float zy2 = z.y * z.y;
+      if (zx2 + zy2 > 65536.0) { i = n; break; }
+      z = vec2(zx2 - zy2 + param.x, 2.0 * z.x * z.y + param.y);
+      trap = min(trap, orbitTrapDist(z.x, z.y));
+      i = n + 1;
+    }
+    return vec4(float(i), z.x, z.y, trap);
+  }
+
+  void main() {
+    vec2 fragCoord = gl_FragCoord.xy;
+    vec3 totalColor = vec3(0.0);
+    int ss = u_superSample;
+
+    for (int sx = 0; sx < 4; sx++) {
+      if (sx >= ss) break;
+      for (int sy = 0; sy < 4; sy++) {
+        if (sy >= ss) break;
+
+        vec2 subPixel = (vec2(sx, sy) + 0.5) / float(ss);
+        vec2 uv = (fragCoord + subPixel - 0.5 * u_resolution) / min(u_resolution.x, u_resolution.y);
+
+        // Double precision center reconstruction
+        vec2 cx = ds_add(vec2(u_centerHi.x, u_centerLo.x), ds_set(uv.x * u_scale));
+        vec2 cy = ds_add(vec2(u_centerHi.y, u_centerLo.y), ds_set(uv.y * u_scale));
+
+        vec2 c = vec2(ds_float(cx), ds_float(cy));
+        vec4 result = mandelbrot(c, u_juliaC, u_julia);
+
+        float iter = result.x;
+        float zx   = result.y;
+        float zy   = result.z;
+        float trap  = result.w;
+
+        vec3 col;
+        if (iter >= float(u_maxIter)) {
+          col = vec3(0.0); // Interior — black
+        } else {
+          float t;
+          if (u_orbitTrap) {
+            t = 1.0 - exp(-trap * 3.0);
+          } else if (u_smooth) {
+            // Smooth escape time (continuous iteration count)
+            float log2zn = log2(zx*zx + zy*zy) * 0.5;
+            float nu = log2(log2zn / log(2.0));
+            t = (iter + 1.0 - nu) / float(u_maxIter);
+          } else {
+            t = iter / float(u_maxIter);
+          }
+          t = fract(t * u_colorZoom + u_colorOffset);
+          col = palette(t, u_colorScheme);
+          // Gamma correction
+          col = pow(col, vec3(1.0 / 2.2));
+        }
+        totalColor += col;
+      }
+    }
+
+    gl_FragColor = vec4(totalColor / float(ss * ss), 1.0);
+  }
+`;
+
+// ─── Compile shaders ─────────────────────────────────────────────────────────
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+    console.error(gl.getShaderInfoLog(s));
+  return s;
+}
+
+const prog = gl.createProgram();
+gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+
+// ─── Fullscreen quad ─────────────────────────────────────────────────────────
+
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const posLoc = gl.getAttribLocation(prog, 'a_pos');
+gl.enableVertexAttribArray(posLoc);
+gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+// ─── Uniforms ─────────────────────────────────────────────────────────────────
+
+const U = {};
+['u_resolution','u_centerHi','u_centerLo','u_scale','u_maxIter','u_colorScheme',
+ 'u_colorOffset','u_colorZoom','u_smooth','u_julia','u_juliaC','u_orbitTrap',
+ 'u_superSample'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+
+// ─── State ────────────────────────────────────────────────────────────────────
+
+// Using JavaScript double for center — we split it for shader double emulation
+let centerX = -0.5, centerY = 0.0;
+let scale = 3.0;   // full complex-plane width / min(W,H)
+let maxIter = 256;
+let colorScheme = 0;
+let colorOffset = 0.0;
+let colorZoom = 1.0;
+let smooth = true;
+let juliaMode = false;
+let juliaC = [0.0, 0.0];
+let orbitTrap = false;
+let superSample = 1;
+let animating = false;
+let animFrame = null;
+let dragging = false;
+let dragStart = { x: 0, y: 0 };
+let dragCenter = { x: 0, y: 0 };
+let showOrbit = false;
+let showAxes = false;
+
+// ─── Overlay canvas for axes / orbit ─────────────────────────────────────────
+const overlay = document.createElement('canvas');
+overlay.style.cssText = 'position:fixed;top:0;left:0;pointer-events:none;z-index:5;';
+document.body.appendChild(overlay);
+const ctx2d = overlay.getContext('2d');
+
+// ─── Resize ───────────────────────────────────────────────────────────────────
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+  overlay.width  = canvas.width;
+  overlay.height = canvas.height;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  render();
+}
+window.addEventListener('resize', resize);
+
+// ─── Double split for shader ──────────────────────────────────────────────────
+
+function split(x) {
+  // Dekker split: hi gets the upper bits, lo gets the remainder
+  const c = (2**27 + 1) * x;
+  const hi = c - (c - x);
+  const lo = x - hi;
+  return [hi, lo];
+}
+
+// ─── Render ───────────────────────────────────────────────────────────────────
+
+let renderTimeout = null;
+let renderPending = false;
+
+function render(quality) {
+  const W = canvas.width, H = canvas.height;
+  const [cxHi, cxLo] = split(centerX);
+  const [cyHi, cyLo] = split(centerY);
+
+  const ss = (quality === 'low') ? 1 : superSample;
+
+  gl.uniform2f(U['u_resolution'], W, H);
+  gl.uniform2f(U['u_centerHi'], cxHi, cyHi);
+  gl.uniform2f(U['u_centerLo'], cxLo, cyLo);
+  gl.uniform1f(U['u_scale'], scale);
+  gl.uniform1i(U['u_maxIter'], maxIter);
+  gl.uniform1i(U['u_colorScheme'], colorScheme);
+  gl.uniform1f(U['u_colorOffset'], colorOffset);
+  gl.uniform1f(U['u_colorZoom'], colorZoom);
+  gl.uniform1i(U['u_smooth'], smooth ? 1 : 0);
+  gl.uniform1i(U['u_julia'], juliaMode ? 1 : 0);
+  gl.uniform2f(U['u_juliaC'], juliaC[0], juliaC[1]);
+  gl.uniform1i(U['u_orbitTrap'], orbitTrap ? 1 : 0);
+  gl.uniform1i(U['u_superSample'], ss);
+
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  drawOverlay();
+  updateZoomDisplay();
+}
+
+function scheduleRender() {
+  // Fast render immediately, high quality after pause
+  render('low');
+  clearTimeout(renderTimeout);
+  renderTimeout = setTimeout(() => render(), 150);
+}
+
+// ─── Overlay drawing ──────────────────────────────────────────────────────────
+
+function toScreen(re, im) {
+  const W = canvas.width, H = canvas.height;
+  const m = Math.min(W, H);
+  const x = (re - centerX) / scale * m + W / 2;
+  const y = -(im - centerY) / scale * m + H / 2;
+  return [x, y];
+}
+
+function drawOverlay() {
+  const W = canvas.width, H = canvas.height;
+  ctx2d.clearRect(0, 0, W, H);
+
+  if (showAxes) {
+    const [ax, ay] = toScreen(0, 0);
+    ctx2d.save();
+    ctx2d.strokeStyle = 'rgba(100,130,255,0.3)';
+    ctx2d.lineWidth = 1;
+    ctx2d.setLineDash([4, 4]);
+    ctx2d.beginPath();
+    ctx2d.moveTo(ax, 0); ctx2d.lineTo(ax, H);
+    ctx2d.moveTo(0, ay); ctx2d.lineTo(W, ay);
+    ctx2d.stroke();
+
+    // Grid labels
+    ctx2d.setLineDash([]);
+    ctx2d.fillStyle = 'rgba(100,130,255,0.5)';
+    ctx2d.font = '9px Consolas';
+    const gridStep = niceStep(scale / 4);
+    for (let r = Math.ceil((centerX - scale) / gridStep) * gridStep;
+         r < centerX + scale; r += gridStep) {
+      const [sx] = toScreen(r, 0);
+      if (sx > 40 && sx < W - 40) {
+        ctx2d.fillText(r.toPrecision(3), sx + 2, Math.min(Math.max(ay + 12, 12), H - 5));
+      }
+    }
+    const scaleY = scale * H / W;
+    for (let i = Math.ceil((centerY - scaleY) / gridStep) * gridStep;
+         i < centerY + scaleY; i += gridStep) {
+      const [, sy] = toScreen(0, i);
+      if (sy > 15 && sy < H - 5) {
+        ctx2d.fillText((i >= 0 ? '+' : '') + i.toPrecision(3) + 'i',
+          Math.min(Math.max(ax + 2, 2), W - 60), sy - 2);
+      }
+    }
+    ctx2d.restore();
+  }
+
+  if (showOrbit && lastMouseRe !== null) {
+    drawOrbitPath(lastMouseRe, lastMouseIm);
+  }
+}
+
+function niceStep(approx) {
+  const exp = Math.floor(Math.log10(approx));
+  const base = Math.pow(10, exp);
+  const frac = approx / base;
+  if (frac < 1.5) return base;
+  if (frac < 3.5) return 2 * base;
+  if (frac < 7.5) return 5 * base;
+  return 10 * base;
+}
+
+// ─── Orbit tracing ────────────────────────────────────────────────────────────
+
+let lastMouseRe = null, lastMouseIm = null;
+
+function drawOrbitPath(re, im) {
+  let zx = juliaMode ? re : 0;
+  let zy = juliaMode ? im : 0;
+  const px = juliaMode ? juliaC[0] : re;
+  const py = juliaMode ? juliaC[1] : im;
+
+  const pts = [];
+  for (let i = 0; i < Math.min(maxIter, 500); i++) {
+    pts.push(toScreen(zx, zy));
+    const nx = zx*zx - zy*zy + px;
+    const ny = 2*zx*zy + py;
+    zx = nx; zy = ny;
+    if (zx*zx + zy*zy > 256) break;
+  }
+
+  if (pts.length < 2) return;
+  ctx2d.save();
+  ctx2d.strokeStyle = 'rgba(255,200,50,0.6)';
+  ctx2d.lineWidth = 1;
+  ctx2d.beginPath();
+  ctx2d.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx2d.lineTo(pts[i][0], pts[i][1]);
+  ctx2d.stroke();
+
+  pts.forEach(([x, y], i) => {
+    ctx2d.beginPath();
+    ctx2d.arc(x, y, i === 0 ? 4 : 2.5, 0, Math.PI * 2);
+    ctx2d.fillStyle = i === 0 ? '#ffcc00' : `rgba(255,180,0,${0.4 + 0.6 * (1 - i/pts.length)})`;
+    ctx2d.fill();
+  });
+  ctx2d.restore();
+}
+
+// ─── Complex coords from pixel ────────────────────────────────────────────────
+
+function pixelToComplex(px, py) {
+  const W = canvas.width, H = canvas.height;
+  const m = Math.min(W, H);
+  const re = centerX + (px - W / 2) / m * scale;
+  const im = centerY - (py - H / 2) / m * scale;
+  return [re, im];
+}
+
+// ─── Iteration count at a point (CPU, for display) ────────────────────────────
+
+function iterAtPoint(re, im) {
+  let zx = juliaMode ? re : 0, zy = juliaMode ? im : 0;
+  const px = juliaMode ? juliaC[0] : re;
+  const py = juliaMode ? juliaC[1] : im;
+  for (let i = 0; i < maxIter; i++) {
+    const zx2 = zx*zx, zy2 = zy*zy;
+    if (zx2 + zy2 > 4) return i;
+    const nzx = zx2 - zy2 + px;
+    zy = 2*zx*zy + py;
+    zx = nzx;
+  }
+  return maxIter;
+}
+
+// ─── Event handlers ───────────────────────────────────────────────────────────
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const [re, im] = pixelToComplex(e.clientX, e.clientY);
+
+  if (e.shiftKey) {
+    colorOffset = (colorOffset + e.deltaY * 0.001 + 1) % 1;
+    document.getElementById('colorOffset').value = colorOffset;
+    document.getElementById('colorOffsetVal').textContent = colorOffset.toFixed(2);
+    scheduleRender();
+    return;
+  }
+
+  const factor = e.deltaY > 0 ? 1.15 : (1 / 1.15);
+  // Zoom toward cursor
+  centerX = re + (centerX - re) * factor;
+  centerY = im + (centerY - im) * factor;
+  scale *= factor;
+  scheduleRender();
+}, { passive: false });
+
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) {
+    dragging = true;
+    dragStart = { x: e.clientX, y: e.clientY };
+    dragCenter = { x: centerX, y: centerY };
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  const [re, im] = pixelToComplex(e.clientX, e.clientY);
+  lastMouseRe = re; lastMouseIm = im;
+
+  document.getElementById('coordRe').textContent = re.toPrecision(10);
+  document.getElementById('coordIm').textContent = (im >= 0 ? '+' : '') + im.toPrecision(10) + 'i';
+  document.getElementById('coordIter').textContent = iterAtPoint(re, im);
+
+  if (juliaMode) {
+    juliaC = [re, im];
+    scheduleRender();
+    return;
+  }
+
+  if (dragging) {
+    const W = canvas.width, H = canvas.height;
+    const m = Math.min(W, H);
+    centerX = dragCenter.x - (e.clientX - dragStart.x) / m * scale;
+    centerY = dragCenter.y + (e.clientY - dragStart.y) / m * scale;
+    scheduleRender();
+  } else if (showOrbit) {
+    drawOverlay();
+  }
+});
+
+canvas.addEventListener('mouseup',   () => dragging = false);
+canvas.addEventListener('mouseleave', () => dragging = false);
+
+canvas.addEventListener('dblclick', e => {
+  const [re, im] = pixelToComplex(e.clientX, e.clientY);
+  centerX = re; centerY = im;
+  scale *= 0.4;
+  scheduleRender();
+});
+
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const [re, im] = pixelToComplex(e.clientX, e.clientY);
+  lastMouseRe = re; lastMouseIm = im;
+  drawOrbitPath(re, im);
+});
+
+// ─── Touch support ────────────────────────────────────────────────────────────
+
+let lastTouchDist = null;
+let lastTouchCenter = null;
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (e.touches.length === 1) {
+    dragging = true;
+    dragStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    dragCenter = { x: centerX, y: centerY };
+  } else if (e.touches.length === 2) {
+    dragging = false;
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    lastTouchDist = Math.hypot(dx, dy);
+    lastTouchCenter = {
+      x: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+      y: (e.touches[0].clientY + e.touches[1].clientY) / 2
+    };
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 1 && dragging) {
+    const W = canvas.width, H = canvas.height;
+    const m = Math.min(W, H);
+    centerX = dragCenter.x - (e.touches[0].clientX - dragStart.x) / m * scale;
+    centerY = dragCenter.y + (e.touches[0].clientY - dragStart.y) / m * scale;
+    scheduleRender();
+  } else if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const dist = Math.hypot(dx, dy);
+    const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    const [re, im] = pixelToComplex(cx, cy);
+    const factor = lastTouchDist / dist;
+    centerX = re + (centerX - re) * factor;
+    centerY = im + (centerY - im) * factor;
+    scale *= factor;
+    lastTouchDist = dist;
+    scheduleRender();
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', () => { dragging = false; lastTouchDist = null; });
+
+// ─── Controls ─────────────────────────────────────────────────────────────────
+
+function bindRange(id, valId, fmt, onChange) {
+  const el = document.getElementById(id);
+  const valEl = document.getElementById(valId);
+  el.addEventListener('input', () => {
+    valEl.textContent = fmt(parseFloat(el.value));
+    onChange(parseFloat(el.value));
+    scheduleRender();
+  });
+}
+
+bindRange('maxIter', 'maxIterVal', v => v, v => maxIter = v);
+bindRange('superSample', 'superSampleVal', v => v + 'x', v => superSample = v);
+bindRange('colorOffset', 'colorOffsetVal', v => v.toFixed(2), v => colorOffset = v);
+bindRange('colorZoom', 'colorZoomVal', v => v.toFixed(1), v => colorZoom = v);
+
+document.getElementById('colorScheme').addEventListener('change', e => {
+  colorScheme = parseInt(e.target.value);
+  scheduleRender();
+});
+
+function bindCheck(id, onChange) {
+  document.getElementById(id).addEventListener('change', e => {
+    onChange(e.target.checked);
+    scheduleRender();
+  });
+}
+
+bindCheck('smoothColor', v => smooth = v);
+bindCheck('orbitTrap', v => { orbitTrap = v; if (v) document.getElementById('smoothColor').checked = false; smooth = !v; });
+bindCheck('juliaMode', v => {
+  juliaMode = v;
+  document.getElementById('julia-overlay').style.display = v ? 'block' : 'none';
+  if (!v) { centerX = -0.5; centerY = 0; scale = 3.0; }
+  scheduleRender();
+});
+bindCheck('showAxes', v => { showAxes = v; drawOverlay(); });
+bindCheck('showOrbit', v => { showOrbit = v; drawOverlay(); });
+
+// ─── Buttons ──────────────────────────────────────────────────────────────────
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  centerX = -0.5; centerY = 0; scale = 3.0;
+  scheduleRender();
+});
+
+document.getElementById('btnHome').addEventListener('click', () => {
+  centerX = -0.5; centerY = 0; scale = 3.5;
+  scheduleRender();
+});
+
+document.getElementById('btnSave').addEventListener('click', () => {
+  render();
+  setTimeout(() => {
+    const link = document.createElement('a');
+    link.download = `mandelbrot_${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  }, 100);
+});
+
+let animColorDir = 1;
+document.getElementById('btnAnimate').addEventListener('click', function() {
+  animating = !animating;
+  this.classList.toggle('active', animating);
+  this.textContent = animating ? 'Stop' : 'Animieren';
+  if (animating) {
+    function step() {
+      if (!animating) return;
+      colorOffset = (colorOffset + 0.003 * animColorDir + 1) % 1;
+      document.getElementById('colorOffset').value = colorOffset;
+      document.getElementById('colorOffsetVal').textContent = colorOffset.toFixed(2);
+      render();
+      animFrame = requestAnimationFrame(step);
+    }
+    step();
+  } else {
+    cancelAnimationFrame(animFrame);
+  }
+});
+
+// ─── Points of Interest ───────────────────────────────────────────────────────
+
+document.querySelectorAll('.poi').forEach(btn => {
+  btn.addEventListener('click', () => {
+    centerX = parseFloat(btn.dataset.x);
+    centerY = parseFloat(btn.dataset.y);
+    scale = 4.0 / parseFloat(btn.dataset.zoom);
+    scheduleRender();
+  });
+});
+
+// ─── Keyboard shortcuts ───────────────────────────────────────────────────────
+
+window.addEventListener('keydown', e => {
+  const pan = scale * 0.1;
+  const actions = {
+    'ArrowLeft':  () => { centerX -= pan; scheduleRender(); },
+    'ArrowRight': () => { centerX += pan; scheduleRender(); },
+    'ArrowUp':    () => { centerY += pan; scheduleRender(); },
+    'ArrowDown':  () => { centerY -= pan; scheduleRender(); },
+    '+':          () => { scale *= 0.8; scheduleRender(); },
+    '-':          () => { scale *= 1.25; scheduleRender(); },
+    'r':          () => { document.getElementById('btnReset').click(); },
+    'j':          () => {
+      const cb = document.getElementById('juliaMode');
+      cb.checked = !cb.checked;
+      cb.dispatchEvent(new Event('change'));
+    },
+    'a':          () => { document.getElementById('btnAnimate').click(); },
+  };
+  if (actions[e.key]) actions[e.key]();
+});
+
+// ─── Zoom display ─────────────────────────────────────────────────────────────
+
+function updateZoomDisplay() {
+  const zoom = 3.0 / scale;
+  const el = document.getElementById('zoomLevel');
+  if (zoom >= 1e12) el.textContent = (zoom / 1e12).toFixed(1) + 'T×';
+  else if (zoom >= 1e9) el.textContent = (zoom / 1e9).toFixed(1) + 'B×';
+  else if (zoom >= 1e6) el.textContent = (zoom / 1e6).toFixed(1) + 'M×';
+  else if (zoom >= 1e3) el.textContent = (zoom / 1e3).toFixed(1) + 'k×';
+  else el.textContent = zoom.toFixed(1) + '×';
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+
+resize();
+</script>
+</body>
+</html>
